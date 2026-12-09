@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>长周期物料采购决策监控模型</title>
+<meta name="description" content="海外原料交期180天、国内翻单45天：用预测、MRP 与蒙特卡洛仿真，给出本期成品翻单与物料下单的数量决策。示例为模拟数据。">
+<style>
+:root{--ink:#1c2433;--mute:#6b7689;--line:#e3e8f0;--pri:#2457d6;--navy:#142038;--ok:#1f9d63;--warn:#e69a14;--bg:#f3f5f9}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:15px/1.65 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--pri);text-decoration:none}a:hover{text-decoration:underline}
+.hero{background:linear-gradient(120deg,#142038,#1d3466 60%,#2457d6);color:#fff;padding:56px 24px 64px}
+.wrap{max-width:1040px;margin:0 auto}
+.tag{display:inline-block;font-size:12px;padding:2px 10px;border-radius:12px;background:rgba(255,255,255,.16);margin-bottom:14px}
+h1{margin:0 0 12px;font-size:34px;letter-spacing:.5px}
+.lead{font-size:17px;opacity:.92;max-width:760px;margin:0 0 26px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:11px 24px;border-radius:8px;font-weight:600;font-size:15px}
+.btn.pri{background:#ffb02e;color:#222}.btn.pri:hover{text-decoration:none;background:#ffc04f}
+.btn.ghost{border:1px solid rgba(255,255,255,.45);color:#fff}.btn.ghost:hover{background:rgba(255,255,255,.12);text-decoration:none}
+main{max-width:1040px;margin:-30px auto 0;padding:0 24px 56px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px 26px;margin-bottom:18px;box-shadow:0 2px 8px rgba(20,32,56,.05)}
+h2{margin:0 0 6px;font-size:20px}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin-top:6px}
+.step{flex:1;min-width:150px;background:#f7f9fc;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.step b{display:block;color:var(--pri);font-size:13px}.step span{font-size:13.5px;color:#44506a}
+.arr{align-self:center;padding:0 8px;color:#9aa5b8;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.f{border:1px solid var(--line);border-radius:10px;padding:14px 16px;border-left:4px solid var(--pri)}
+.f.g{border-left-color:var(--ok)}.f.o{border-left-color:var(--warn)}
+.f h3{margin:0 0 4px;font-size:15px}.f p{margin:0;font-size:13.5px;color:#44506a}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{background:#f7f9fc;color:var(--mute);font-weight:500}
+.dl a{display:block;padding:10px 14px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#fff}
+.dl small{color:var(--mute);margin-left:8px}
+.note{background:#fffaf0;border-left:3px solid var(--warn);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13.5px;color:#6b5a2a}
+footer{max-width:1040px;margin:0 auto;padding:0 24px 40px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<section class="hero"><div class="wrap">
+  <span class="tag">供应链计划 · 示例为模拟数据</span>
+  <h1>长周期物料采购决策监控模型</h1>
+  <p class="lead">海外原料交期 180 天，国内成品翻单只要 45 天。模型用预测、MRP 和蒙特卡洛仿真，直接给出<b>本期成品开工多少件、每种物料下多少（pcs / kg）、哪个月到货</b>，并实时监控断货与呆滞风险。</p>
+  <div class="btns">
+    <a class="btn pri" href="model.html">打开在线模型 →</a>
+    <a class="btn ghost" href="files/参数模板_简化版示例.xlsx">下载参数模板</a>
+    <a class="btn ghost" href="files/使用说明.md">使用说明</a>
+  </div>
+</div></section>
+
+<main>
+  <div class="card">
+    <h2>它解决什么问题</h2>
+    <p class="sub">快反的需求，配上慢的供应：180 天前下的单，只能靠预测。预测准不准，直接决定断货还是呆滞。</p>
+    <div class="flow">
+      <div class="step"><b>① 需求预测</b><span>7 种模型滚动回测，输出未来 6 个月预测</span></div><div class="arr">→</div>
+      <div class="step"><b>② 成品翻单</b><span>按产能与生产周期排本期开工量</span></div><div class="arr">→</div>
+      <div class="step"><b>③ 物料需求</b><span>按 BOM 展开，扣库存与在途，叠加建议订单</span></div><div class="arr">→</div>
+      <div class="step"><b>④ 决策汇总</b><span>5 个采购版本同一批随机情景下对比</span></div><div class="arr">→</div>
+      <div class="step"><b>⑤ 实时监控</b><span>录入当月销量，修正预测并重估风险</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>能做什么</h2>
+    <p class="sub">每一项参数都能改，改完所有页面即时重算。</p>
+    <div class="grid">
+      <div class="f"><h3>数量决策，不是一个金额</h3><p>本期成品翻单（件）、每种物料下单量（pcs / kg）与到货月；金额只作参考。</p></div>
+      <div class="f g"><h3>多版本对比</h3><p>精益、基准、保守、部分加急、AI 最优 5 个版本，对比断货、呆滞与期望风险成本。</p></div>
+      <div class="f o"><h3>压力测试</h3><p>交期 +20%、到货波动加倍、需求偏强等 8 个因子，看风险被放大多少。</p></div>
+      <div class="f"><h3>实时监控</h3><p>按当月进度外推修正预测，红绿灯提示，并给出追加、加急、减单方案与成本。</p></div>
+      <div class="f g"><h3>模板可上传下载</h3><p>全部参数导出为 Excel，改完上传即生效；版本可保存、导出。</p></div>
+      <div class="f o"><h3>两套示例</h3><p>简化版 4 种物料看懂逻辑；完整版 11 种物料演示真实 BOM 规模。</p></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>示例：气垫粉底（简化版）</h2>
+    <p class="sub">3 个色号共用 4 种原料，只有膏体交期 180 天，其余 30 天。所有数字取整百或整千，便于心算。</p>
+    <table>
+      <tr><th>物料</th><th>单位</th><th>交期</th><th>特点</th></tr>
+      <tr><td>膏体（内料）</td><td>kg</td><td>180 天</td><td>海外采购，必须按预测提前半年下单</td></tr>
+      <tr><td>主包</td><td>pcs</td><td>30 天</td><td>国内，价格最高，用量最大</td></tr>
+      <tr><td>辅料包</td><td>pcs</td><td>30 天</td><td>粉扑、海绵、标贴等合并为一项</td></tr>
+      <tr><td>彩盒</td><td>pcs</td><td>30 天</td><td>品牌彩盒</td></tr>
+    </table>
+  </div>
+
+  <div class="card dl">
+    <h2>下载</h2>
+    <p class="sub">模型是单个 HTML 文件，复制即可离线使用，无需安装。</p>
+    <a href="model.html" download="长周期物料采购决策监控模型.html">长周期物料采购决策监控模型.html<small>单文件版，约 2 MB，可离线</small></a>
+    <a href="files/参数模板_简化版示例.xlsx">参数模板_简化版示例.xlsx<small>4 种物料</small></a>
+    <a href="files/参数模板_完整版示例.xlsx">参数模板_完整版示例.xlsx<small>11 种物料</small></a>
+    <a href="files/使用说明.md">使用说明.md</a>
+  </div>
+
+  <div class="note"><b>请注意：</b>页面上所有销量、库存、在途、单价、毛利均为<b>模拟数据</b>，成本因子（波动、延误概率、断货损失倍数）是示意值，使用前需用真实数据校准。你在模型里填写和保存的内容只存在你自己的浏览器里，本网站不收集任何数据。</div>
+</main>
+<footer>长周期物料采购决策监控模型 · 静态站点，托管于 GitHub Pages</footer>
+</body>
+</html>
